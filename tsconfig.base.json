@@ -1,0 +1,22 @@
+{
+	"compilerOptions": {
+		"allowUnreachableCode": false,
+		"allowUnusedLabels": false,
+		"exactOptionalPropertyTypes": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitOverride": true,
+		"noImplicitReturns": true,
+		"noPropertyAccessFromIndexSignature": true,
+		"noUncheckedIndexedAccess": true,
+		"noUnusedLocals": false,
+		"noUnusedParameters": true,
+		"strict": true,
+		"allowArbitraryExtensions": false,
+		"allowUmdGlobalAccess": false,
+		"noUncheckedSideEffectImports": true,
+		"resolveJsonModule": true,
+		"noEmit": true,
+		"checkJs": false,
+		"skipLibCheck": true
+	}
+}
