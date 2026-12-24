@@ -1,0 +1,20 @@
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    command: sleep infinity
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    security_opt:
+      - label=disable
+    environment:
+      SSH_AUTH_SOCK: /ssh-agent
+    volumes:
+      - ~/.gitconfig:/home/node/.gitconfig:ro
+      - ${SSH_AUTH_SOCK}:/ssh-agent
+      - zed_server:/home/node/.zed_server
+      - zed_data:/home/node/.local/share/zed
+
+volumes:
+  zed_server:
+  zed_data:

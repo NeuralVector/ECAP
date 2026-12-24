@@ -1,0 +1,8 @@
+{
+  "name": "ECAP",
+  "dockerComposeFile": ["../compose.yaml", "compose.yaml"],
+  "service": "app",
+  "workspaceFolder": "/app",
+  "remoteUser": "node",
+  "forwardPorts": [3000]
+}
