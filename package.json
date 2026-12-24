@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node apps/api/src/server.js",
+    "build": "pnpm --filter @ecap/web build",
     "start": "node apps/api/src/server.js"
   }
 }
