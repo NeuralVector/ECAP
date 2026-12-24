@@ -8,10 +8,13 @@
     "build": "pnpm --filter @ecap/web build",
     "start": "node apps/api/src/server.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "lint": "oxlint"
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "oxfmt": "^0.84.0",
     "oxlint": "^1.90.0",
     "tsrs": "^7.1.0"
   }
