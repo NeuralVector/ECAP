@@ -7,10 +7,12 @@
     "dev": "node apps/api/src/server.ts",
     "build": "pnpm --filter @ecap/web build",
     "start": "node apps/api/src/server.ts",
-    "typecheck": "tsrs --noEmit --fast"
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "oxlint"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "oxlint": "^1.90.0",
     "tsrs": "^7.1.0"
   }
 }
