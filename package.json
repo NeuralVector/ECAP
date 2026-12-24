@@ -1,0 +1,10 @@
+{
+  "name": "ecap",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node apps/api/src/server.js",
+    "start": "node apps/api/src/server.js"
+  }
+}
