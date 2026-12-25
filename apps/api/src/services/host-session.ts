@@ -36,8 +36,17 @@ interface HostSessionDeps {
 	eventBus: SessionEventBus;
 }
 
+function compareParticipants(a: SessionParticipant, b: SessionParticipant): number {
+	if (b.score !== a.score) return b.score - a.score;
+	if (a.finishedAt && b.finishedAt) return a.finishedAt.getTime() - b.finishedAt.getTime();
+	if (a.finishedAt) return -1;
+	if (b.finishedAt) return 1;
+	if (b.answeredCount !== a.answeredCount) return b.answeredCount - a.answeredCount;
+	return a.joinedAt.getTime() - b.joinedAt.getTime();
+}
+
 export function toLeaderboard(participants: SessionParticipant[]): LeaderboardEntry[] {
-	return participants.map((p) => ({
+	return participants.toSorted(compareParticipants).map((p) => ({
 		userId: p.userId,
 		displayName: p.displayName,
 		score: p.score,

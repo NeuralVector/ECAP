@@ -77,12 +77,17 @@ async function createAndStartSession(payload: Record<string, unknown>, mode: Ass
 	};
 }
 
-function useHostModalState(initialMode: AssessmentMode, onCreated: () => void) {
-	const [mode, setMode] = useState<AssessmentMode>(initialMode);
-	const [tab, setTab] = useState<'builder' | 'json'>('json');
+function useBuilderDraft() {
 	const [title, setTitle] = useState('');
 	const [timeLimit, setTimeLimit] = useState('15');
 	const [questions, setQuestions] = useState<DraftQuestion[]>(() => [createEmptyQuestion('mcq')]);
+	return { title, setTitle, timeLimit, setTimeLimit, questions, setQuestions };
+}
+
+function useHostModalState(initialMode: AssessmentMode, onCreated: () => void) {
+	const [mode, setMode] = useState<AssessmentMode>(initialMode);
+	const [tab, setTab] = useState<'builder' | 'json'>('json');
+	const draft = useBuilderDraft();
 	const [preview, setPreview] = useState<ParsedPreview | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
@@ -103,7 +108,7 @@ function useHostModalState(initialMode: AssessmentMode, onCreated: () => void) {
 		setSubmitting(true);
 		setError(null);
 		try {
-			const payload = buildPayload(tab, preview, title, timeLimit, questions);
+			const payload = buildPayload(tab, preview, draft.title, draft.timeLimit, draft.questions);
 			setCreated(await createAndStartSession(payload, mode));
 			onCreated();
 		} catch (err) {
@@ -113,24 +118,7 @@ function useHostModalState(initialMode: AssessmentMode, onCreated: () => void) {
 		}
 	};
 
-	return {
-		mode,
-		setMode,
-		tab,
-		setTab,
-		title,
-		setTitle,
-		timeLimit,
-		setTimeLimit,
-		questions,
-		setQuestions,
-		preview,
-		error,
-		submitting,
-		created,
-		handleFilePick,
-		handleSubmit
-	};
+	return { mode, setMode, tab, setTab, draft, preview, error, submitting, created, handleFilePick, handleSubmit };
 }
 
 function HostModalForm({ state }: Readonly<{ state: ReturnType<typeof useHostModalState> }>) {
@@ -141,12 +129,12 @@ function HostModalForm({ state }: Readonly<{ state: ReturnType<typeof useHostMod
 				<JsonUploadPane mode={state.mode} preview={state.preview} onFilePick={(f) => void state.handleFilePick(f)} />
 			) : (
 				<BuilderPane
-					title={state.title}
-					timeLimit={state.timeLimit}
-					questions={state.questions}
-					onTitleChange={state.setTitle}
-					onTimeLimitChange={state.setTimeLimit}
-					onQuestionsChange={state.setQuestions}
+					title={state.draft.title}
+					timeLimit={state.draft.timeLimit}
+					questions={state.draft.questions}
+					onTitleChange={state.draft.setTitle}
+					onTimeLimitChange={state.draft.setTimeLimit}
+					onQuestionsChange={state.draft.setQuestions}
 				/>
 			)}
 			{state.error ? (

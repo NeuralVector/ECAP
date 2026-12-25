@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Play, SkipForward, Square, Trophy, Users } from 'lucide-react';
+import { Check, Copy, Play, Square, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { QuestionStatsCard, SubmissionsTable, type QuestionStat, type SubmissionRow } from './HostAnalyticsPanels';
@@ -11,6 +11,7 @@ interface LeaderboardEntry {
 	score: number;
 	answeredCount: number;
 	streak: number;
+	finishedAt?: string | null;
 }
 
 interface HostAnalytics {
@@ -33,11 +34,11 @@ interface ControlActionsProps {
 	busy: boolean;
 	copied: boolean;
 	onCopy: () => void;
-	onAction: (action: 'start' | 'next' | 'end') => void;
+	onAction: (action: 'start' | 'end') => void;
 }
 
 function ControlActions({ data, busy, copied, onCopy, onAction }: Readonly<ControlActionsProps>) {
-	const { session, assessment } = data;
+	const { session } = data;
 	return (
 		<div className='flex flex-wrap items-center gap-2.5'>
 			<button
@@ -56,17 +57,6 @@ function ControlActions({ data, busy, copied, onCopy, onAction }: Readonly<Contr
 					className='inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50'
 				>
 					<Play className='h-4 w-4' /> Start session
-				</button>
-			) : null}
-			{session.status === 'active' && session.mode === 'competitive' ? (
-				<button
-					type='button'
-					disabled={busy}
-					onClick={() => onAction('next')}
-					className='inline-flex cursor-pointer items-center gap-1.5 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50'
-				>
-					<SkipForward className='h-4 w-4' />
-					{session.currentQuestionIndex + 1 >= assessment.questionCount ? 'Finish' : 'Next question'}
 				</button>
 			) : null}
 			{session.status === 'ended' ? null : (
@@ -90,7 +80,7 @@ function ControlHeader({
 }: Readonly<{
 	data: HostAnalytics;
 	busy: boolean;
-	onAction: (action: 'start' | 'next' | 'end') => void;
+	onAction: (action: 'start' | 'end') => void;
 }>) {
 	const [copied, setCopied] = useState(false);
 	const { session, assessment } = data;
@@ -111,11 +101,6 @@ function ControlHeader({
 						<span className='rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold capitalize text-emerald-700'>
 							{session.status}
 						</span>
-						{session.mode === 'competitive' && session.status === 'active' ? (
-							<span className='text-xs font-semibold text-slate-500'>
-								Question {session.currentQuestionIndex + 1} / {assessment.questionCount}
-							</span>
-						) : null}
 					</div>
 					<h1 className='mt-2 text-2xl font-extrabold tracking-tight text-slate-900'>{assessment.title}</h1>
 				</div>
@@ -155,6 +140,11 @@ function LeaderboardCard({ entries, totalQuestions }: Readonly<{ entries: Leader
 								<span className='text-xs text-slate-500'>
 									{entry.answeredCount}/{totalQuestions} answered
 								</span>
+								{entry.finishedAt ? (
+									<span className='rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700'>
+										Finished
+									</span>
+								) : null}
 							</div>
 							<span className='font-mono font-extrabold text-indigo-700'>{entry.score} pts</span>
 						</li>

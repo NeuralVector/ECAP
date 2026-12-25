@@ -30,6 +30,22 @@ export interface LiveAnswerFeedback {
 	feedback: string | null;
 }
 
+export async function postSingleAnswer(
+	sessionId: string,
+	questionId: string,
+	answer: AnswerValue,
+	tabSwitchCount: number
+): Promise<LiveAnswerFeedback | null> {
+	const res = await fetch(`/api/v1/participant/sessions/${sessionId}/answer`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ questionId, answer, tabSwitchCount })
+	});
+	if (!res.ok) return null;
+	const data = (await res.json()) as { graded: { isCorrect: boolean; feedback: string | null }; pointsAwarded: number };
+	return { isCorrect: data.graded.isCorrect, pointsAwarded: data.pointsAwarded, feedback: data.graded.feedback };
+}
+
 export function LobbyWaitingView({ view }: Readonly<{ view: LobbyViewData }>) {
 	return (
 		<main className='mx-auto w-full max-w-2xl flex-1 px-5 py-12 sm:px-6'>
@@ -71,8 +87,13 @@ function MiniLeaderboard({ entries }: Readonly<{ entries: LeaderboardEntry[] }>)
 			<ol className='mt-3 space-y-1.5'>
 				{entries.slice(0, 5).map((entry, idx) => (
 					<li key={entry.userId} className='flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs'>
-						<span className='font-semibold text-slate-900'>
+						<span className='inline-flex items-center gap-2 font-semibold text-slate-900'>
 							#{idx + 1} {entry.displayName}
+							{entry.finishedAt ? (
+								<span className='rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700'>
+									Finished
+								</span>
+							) : null}
 						</span>
 						<span className='font-mono font-bold text-indigo-700'>{entry.score} pts</span>
 					</li>
@@ -107,14 +128,12 @@ export function LiveCompetitiveView({
 }>) {
 	const [draft, setDraft] = useState<AnswerValue | undefined>(view.question.type === 'coding' ? view.question.starterCode : undefined);
 	const [submitting, setSubmitting] = useState(false);
-	const [feedback, setFeedback] = useState<LiveAnswerFeedback | null>(null);
-	const locked = view.alreadyAnswered || feedback !== null;
+	const isLastQuestion = view.session.currentQuestionIndex + 1 >= view.assessment.questionCount;
 
 	const handleSubmit = async () => {
 		if (draft === undefined) return;
 		setSubmitting(true);
-		const res = await onAnswer(view.question.id, draft);
-		if (res) setFeedback(res);
+		await onAnswer(view.question.id, draft);
 		setSubmitting(false);
 	};
 
@@ -123,24 +142,16 @@ export function LiveCompetitiveView({
 			<CompetitiveHeader view={view} />
 			<article className='mt-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm'>
 				<h1 className='text-lg font-extrabold text-slate-900'>{view.question.prompt}</h1>
-				<QuestionInput question={view.question} value={draft} disabled={locked} onChange={setDraft} />
-				{locked ? (
-					<div className='mt-5 rounded-2xl bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-900'>
-						{feedback
-							? `${feedback.isCorrect ? 'Correct!' : 'Submitted.'} +${feedback.pointsAwarded} pts. Waiting for host…`
-							: 'Answer locked in! Waiting for host to advance…'}
-					</div>
-				) : (
-					<button
-						type='button'
-						disabled={draft === undefined || submitting}
-						onClick={() => void handleSubmit()}
-						className='mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50'
-					>
-						<Send className='h-4 w-4' />
-						<span>{submitting ? 'Locking in…' : 'Lock in answer'}</span>
-					</button>
-				)}
+				<QuestionInput question={view.question} value={draft} disabled={submitting} onChange={setDraft} />
+				<button
+					type='button'
+					disabled={draft === undefined || submitting}
+					onClick={() => void handleSubmit()}
+					className='mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50'
+				>
+					<Send className='h-4 w-4' />
+					<span>{submitting ? 'Saving…' : isLastQuestion ? 'Submit & Finish' : 'Submit & Next question'}</span>
+				</button>
 			</article>
 			<MiniLeaderboard entries={view.leaderboard} />
 		</main>

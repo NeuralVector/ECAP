@@ -24,6 +24,7 @@ export interface LeaderboardEntry {
 	score: number;
 	answeredCount: number;
 	streak: number;
+	finishedAt?: string | null;
 }
 
 export interface SubmittedView {

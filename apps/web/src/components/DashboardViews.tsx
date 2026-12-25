@@ -41,7 +41,7 @@ const HOST_MODES = [
 		icon: Trophy,
 		color: 'bg-indigo-50 text-indigo-600',
 		title: 'Live Competition',
-		description: 'Synchronized lobby, live questions, streaks, and real-time leaderboard.'
+		description: 'Synchronized lobby start — participants race at their own pace to finish first.'
 	},
 	{
 		id: 'race' as const,

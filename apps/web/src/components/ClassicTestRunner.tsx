@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SubmittedResultView, type LeaderboardEntry, type SubmittedView } from './ClassicTestReview';
-import { LiveCompetitiveView, LobbyWaitingView, type LiveAnswerFeedback, type LiveQuestionViewData, type LobbyViewData } from './LiveSessionViews';
+import { LiveCompetitiveView, LobbyWaitingView, postSingleAnswer, type LiveQuestionViewData, type LobbyViewData } from './LiveSessionViews';
 import { QuestionInput, type AnswerValue, type ParticipantQuestion } from './QuestionInput';
 
 interface TakingView {
@@ -38,22 +38,6 @@ async function postFullSubmission(
 	});
 	const data = (await res.json()) as SubmittedView & { error?: string };
 	return res.ok ? { data } : { error: data.error ?? 'Failed to submit answers' };
-}
-
-async function postSingleAnswer(
-	sessionId: string,
-	questionId: string,
-	answer: AnswerValue,
-	tabSwitchCount: number
-): Promise<LiveAnswerFeedback | null> {
-	const res = await fetch(`/api/v1/participant/sessions/${sessionId}/answer`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ questionId, answer, tabSwitchCount })
-	});
-	if (!res.ok) return null;
-	const data = (await res.json()) as { graded: { isCorrect: boolean; feedback: string | null }; pointsAwarded: number };
-	return { isCorrect: data.graded.isCorrect, pointsAwarded: data.pointsAwarded, feedback: data.graded.feedback };
 }
 
 function TakingHeader({ view, answeredCount, secondsLeft }: Readonly<{ view: TakingView; answeredCount: number; secondsLeft: number | null }>) {

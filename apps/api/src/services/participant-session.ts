@@ -84,7 +84,9 @@ function buildActiveView(
 	leaderboard: LeaderboardEntry[]
 ): ParticipantSessionView {
 	if (session.mode === 'competitive') {
-		const current = assessment.questions[session.currentQuestionIndex] ?? assessment.questions[0];
+		const nextIndex = assessment.questions.findIndex((q) => !Object.hasOwn(participant.answers, q.id));
+		const resolvedIndex = nextIndex === -1 ? assessment.questions.length - 1 : nextIndex;
+		const current = assessment.questions[resolvedIndex];
 		if (!current) throw new DomainError(404, 'Question not found');
 		return {
 			state: 'live_question',
@@ -93,12 +95,12 @@ function buildActiveView(
 				joinCode: session.joinCode,
 				mode: session.mode,
 				status: session.status,
-				currentQuestionIndex: session.currentQuestionIndex,
+				currentQuestionIndex: resolvedIndex,
 				questionStartedAt: session.questionStartedAt
 			},
 			assessment: { title: assessment.title, description: assessment.description, questionCount: assessment.questions.length },
 			question: toParticipantQuestion(current),
-			alreadyAnswered: Object.hasOwn(participant.answers, current.id),
+			alreadyAnswered: nextIndex === -1,
 			myScore: participant.score,
 			myStreak: participant.streak,
 			leaderboard
@@ -236,7 +238,7 @@ async function submitLiveAnswerImpl(
 	const answers = { ...participant.answers, [questionId]: answer };
 	const totalScore = participant.score + pointsAwarded;
 	const tabs = Math.max(participant.tabSwitchCount, tabSwitchCount);
-	const finished = session.mode === 'race' && Object.keys(answers).length >= assessment.questions.length;
+	const finished = session.mode !== 'classic' && Object.keys(answers).length >= assessment.questions.length;
 
 	await persistLiveProgress(deps, { session, assessment, userId, displayName, answers, totalScore, streak, tabs, finished });
 	const leaderboard = toLeaderboard(await deps.participants.listBySession(session.id));
