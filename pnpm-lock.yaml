@@ -24,7 +24,15 @@ importers:
         specifier: ^7.1.0
         version: 7.1.0
 
-  apps/api: {}
+  apps/api:
+    dependencies:
+      convict:
+        specifier: ^6.2.5
+        version: 6.2.5
+    devDependencies:
+      '@types/convict':
+        specifier: ^6.1.6
+        version: 6.1.6
 
 packages:
 
@@ -324,8 +332,15 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@types/convict@6.1.6':
+    resolution: {integrity: sha512-1B6jqWHWQud+7yyWAqbxnPmzlHrrOtJzZr1DhhYJ/NbpS4irfZSnq+N5Fm76J9LNRlUZvCmYxTVhhohWRvtqHw==}
+
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
+  convict@6.2.5:
+    resolution: {integrity: sha512-JtXpxqDqJ8P0UwEHwhxLzCIXQy97vlYBZR222Sbzb1q1Erex9ASrztJ29SyhWFQjod1AeFBaPzEEC8YvtZMIYg==}
+    engines: {node: '>=6'}
 
   lefthook-android-arm64@2.3.3:
     resolution: {integrity: sha512-fISK31Qj9Tc1x4CeLMRkCqx3CThKE3VpNyPpv28FxOMl7atVmbJsrCNjAKBRt5TBrSVERzB7Vd3TC2iZcskT1A==}
@@ -386,6 +401,9 @@ packages:
     resolution: {integrity: sha512-nUhgDucuyHyaPsDyVDnRsb5RUBIkP1MobSYUU1dDxwyPFj9vEMXOfX7tgja/1Tf7fk+S19HGQP7G8Qt/aQ0+IQ==}
     hasBin: true
 
+  lodash.clonedeep@4.5.0:
+    resolution: {integrity: sha512-H5ZhCF25riFd9uB5UCkVKo61m3S/xZk1x4wA6yp/L3RFP6Z/eHH1ymQcGLo7J3GMPfm0V/7m1tryHuGVxpqEBQ==}
+
   oxfmt@0.84.0:
     resolution: {integrity: sha512-KqySqB7PaApbMHyfqV2b1k44MkNYgRB6SxHdA/kTFvZoe5a+5rMEy9ctAi6F9xPeNfMd8ZYqNwBj8LloSn1eww==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -426,6 +444,10 @@ packages:
 
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+
+  yargs-parser@20.2.9:
+    resolution: {integrity: sha512-y11nGElTIV+CT3Zv9t7VKl+Q3hTQoT9a1Qzezhhl6Rp21gJ/IVTW7Z3y9EWXhuUBC2Shnf+DX0antecpAwSP8w==}
+    engines: {node: '>=10'}
 
 snapshots:
 
@@ -567,9 +589,18 @@ snapshots:
   '@tsrs/win32-x64@7.1.0':
     optional: true
 
+  '@types/convict@6.1.6':
+    dependencies:
+      '@types/node': 26.6.12
+
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
+
+  convict@6.2.5:
+    dependencies:
+      lodash.clonedeep: 4.5.0
+      yargs-parser: 20.2.9
 
   lefthook-android-arm64@2.3.3:
     optional: true
@@ -617,6 +648,8 @@ snapshots:
       lefthook-openbsd-x64: 2.3.3
       lefthook-windows-arm64: 2.3.3
       lefthook-windows-x64: 2.3.3
+
+  lodash.clonedeep@4.5.0: {}
 
   oxfmt@0.84.0:
     dependencies:
@@ -678,3 +711,5 @@ snapshots:
       '@tsrs/win32-x64': 7.1.0
 
   undici-types@8.9.0: {}
+
+  yargs-parser@20.2.9: {}
