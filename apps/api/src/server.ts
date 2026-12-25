@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import next from 'next';
 
 import { config } from './config.ts';
@@ -25,15 +25,18 @@ const server = Fastify({
 	}
 });
 
-server.get('/', async (request, reply) => {
+const forwardToNext = async (request: FastifyRequest, reply: FastifyReply) => {
 	reply.hijack();
 	await handleNextRequest(request.raw, reply.raw);
-});
+};
 
-server.all('/_next/*', async (request, reply) => {
-	reply.hijack();
-	await handleNextRequest(request.raw, reply.raw);
-});
+server.get('/', forwardToNext);
+server.all('/_next/*', forwardToNext);
+server.all('/__clerk/*', forwardToNext);
+server.all('/sign-in', forwardToNext);
+server.all('/sign-in/*', forwardToNext);
+server.all('/sign-up', forwardToNext);
+server.all('/sign-up/*', forwardToNext);
 
 server.addHook('onClose', async () => {
 	await nextApp.close();
