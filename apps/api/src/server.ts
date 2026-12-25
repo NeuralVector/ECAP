@@ -11,6 +11,7 @@ const webDir = path.resolve(import.meta.dirname, '../../web');
 const createNextServer = next as unknown as typeof next.default;
 const nextApp = createNextServer({
 	dev,
+	turbopack: dev,
 	dir: webDir,
 	hostname: config.get('url'),
 	port: config.get('port')
@@ -38,8 +39,30 @@ server.addHook('onClose', async () => {
 	await nextApp.close();
 });
 
+const shutdown = async () => {
+	await server.close();
+	process.exit(0);
+};
+
+process.once('SIGINT', () => {
+	void shutdown();
+});
+process.once('SIGTERM', () => {
+	void shutdown();
+});
+
 try {
 	await nextApp.prepare();
+
+	if (dev) {
+		const handleNextUpgrade = nextApp.getUpgradeHandler();
+		server.server.on('upgrade', (request, socket, head) => {
+			if (request.url?.startsWith('/_next/')) {
+				void handleNextUpgrade(request, socket, head);
+			}
+		});
+	}
+
 	await server.listen({
 		port: config.get('port'),
 		host: '::'
