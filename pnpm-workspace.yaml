@@ -3,4 +3,5 @@ packages:
   - "packages/*"
 saveTypes: true
 allowBuilds:
+  esbuild: true
   lefthook: true

@@ -1,8 +1,27 @@
 services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: ecap
+      POSTGRES_PASSWORD: ecap_dev_password
+      POSTGRES_DB: ecap
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ecap -d ecap']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   app:
     build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
-      - "3000:3000"
+      - '3000:3000'
     volumes:
       - .:/app:z
       - node_modules:/app/node_modules
@@ -11,3 +30,4 @@ services:
 
 volumes:
   node_modules:
+  pg_data:

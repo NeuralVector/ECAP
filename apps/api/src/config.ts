@@ -26,6 +26,32 @@ export const config = convict({
 		format: ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'],
 		default: process.env['NODE_ENV'] === 'production' ? 'warn' : 'info',
 		env: 'LOG_LEVEL'
+	},
+	storageDriver: {
+		doc: 'Persistence backend driver.',
+		format: ['postgres', 'memory'],
+		default: 'postgres',
+		env: 'STORAGE_DRIVER'
+	},
+	databaseUrl: {
+		doc: 'PostgreSQL connection string.',
+		format: String,
+		default: '',
+		env: 'DATABASE_URL',
+		sensitive: true
+	},
+	clerkSecretKey: {
+		doc: 'Clerk secret key for backend request verification.',
+		format: String,
+		default: '',
+		env: 'CLERK_SECRET_KEY',
+		sensitive: true
+	},
+	clerkPublishableKey: {
+		doc: 'Clerk publishable key.',
+		format: String,
+		default: '',
+		env: 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY'
 	}
 });
 

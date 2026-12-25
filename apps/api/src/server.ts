@@ -4,6 +4,8 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import next from 'next';
 
 import { config } from './config.ts';
+import { createContainer } from './container.ts';
+import { registerHostRoutes } from './routes/host.ts';
 
 const dev = config.get('env') !== 'production';
 const webDir = path.resolve(import.meta.dirname, '../../web');
@@ -24,6 +26,9 @@ const server = Fastify({
 		level: config.get('logLevel')
 	}
 });
+
+const container = createContainer();
+registerHostRoutes(server, container.hostSessions);
 
 const forwardToNext = async (request: FastifyRequest, reply: FastifyReply) => {
 	reply.hijack();
@@ -51,6 +56,7 @@ server.register((instance, _opts, done) => {
 
 server.addHook('onClose', async () => {
 	await nextApp.close();
+	await container.dataStore.close();
 });
 
 const shutdown = async () => {

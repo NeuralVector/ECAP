@@ -7,6 +7,7 @@
 		"dev": "varlock run -- node --watch-path=apps/api/src apps/api/src/server.ts",
 		"build": "varlock run -- pnpm -r build",
 		"start": "varlock run -- node apps/api/dist/server.js",
+		"db:push": "varlock run -- pnpm --filter @ecap/api db:push",
 		"typecheck": "tsrs --noEmit --fast -p ./apps/api/tsconfig.json && tsrs --noEmit --fast -p ./apps/web/tsconfig.json",
 		"lint": "oxlint",
 		"format": "oxfmt",
