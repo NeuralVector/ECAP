@@ -20,7 +20,7 @@ export default defineConfig({
 		Bun: 'readonly'
 	},
 
-	ignorePatterns: ['dist/**', 'coverage/**'],
+	ignorePatterns: ['**/dist/**', '**/coverage/**', '**/.next/**'],
 
 	plugins: ['typescript', 'oxc', 'import', 'unicorn', 'node', 'promise'],
 

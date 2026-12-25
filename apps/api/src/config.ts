@@ -1,6 +1,12 @@
 import convict from 'convict';
 
 export const config = convict({
+	env: {
+		doc: 'The application environment.',
+		format: ['production', 'development', 'test'],
+		default: 'development',
+		env: 'NODE_ENV'
+	},
 	url: {
 		doc: 'The URL/host to bind the server to.',
 		format: String,
