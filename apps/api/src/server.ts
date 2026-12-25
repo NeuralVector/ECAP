@@ -33,6 +33,8 @@ const forwardToNext = async (request: FastifyRequest, reply: FastifyReply) => {
 server.get('/', forwardToNext);
 server.all('/_next/*', forwardToNext);
 server.all('/__clerk/*', forwardToNext);
+server.all('/dashboard', forwardToNext);
+server.all('/dashboard/*', forwardToNext);
 server.all('/sign-in', forwardToNext);
 server.all('/sign-in/*', forwardToNext);
 server.all('/sign-up', forwardToNext);

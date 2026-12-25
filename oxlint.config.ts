@@ -41,5 +41,7 @@ export default defineConfig({
 		}
 	],
 
-	rules: {}
+	rules: {
+		'import/no-unassigned-import': ['warn', { allow: ['**/*.css'] }]
+	}
 });
