@@ -1,7 +1,6 @@
 import { SignUp } from '@clerk/nextjs';
 import { Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { Suspense } from 'react';
 
 export default function SignUpPage() {
 	return (
@@ -17,10 +16,8 @@ export default function SignUpPage() {
 					Back to home
 				</Link>
 			</header>
-			<main className='grid flex-1 place-items-center px-4 py-12'>
-				<Suspense>
-					<SignUp fallbackRedirectUrl='/dashboard' />
-				</Suspense>
+			<main className='grid flex-1 place-items-center px-4 py-10'>
+				<SignUp />
 			</main>
 		</div>
 	);

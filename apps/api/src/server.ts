@@ -30,15 +30,24 @@ const forwardToNext = async (request: FastifyRequest, reply: FastifyReply) => {
 	await handleNextRequest(request.raw, reply.raw);
 };
 
-server.get('/', forwardToNext);
-server.all('/_next/*', forwardToNext);
-server.all('/__clerk/*', forwardToNext);
-server.all('/dashboard', forwardToNext);
-server.all('/dashboard/*', forwardToNext);
-server.all('/sign-in', forwardToNext);
-server.all('/sign-in/*', forwardToNext);
-server.all('/sign-up', forwardToNext);
-server.all('/sign-up/*', forwardToNext);
+server.register((instance, _opts, done) => {
+	instance.removeAllContentTypeParsers();
+	instance.addContentTypeParser('*', (_request, _payload, parseDone) => {
+		parseDone(null);
+	});
+
+	instance.all('/', forwardToNext);
+	instance.all('/_next/*', forwardToNext);
+	instance.all('/__clerk/*', forwardToNext);
+	instance.all('/dashboard', forwardToNext);
+	instance.all('/dashboard/*', forwardToNext);
+	instance.all('/sign-in', forwardToNext);
+	instance.all('/sign-in/*', forwardToNext);
+	instance.all('/sign-up', forwardToNext);
+	instance.all('/sign-up/*', forwardToNext);
+
+	done();
+});
 
 server.addHook('onClose', async () => {
 	await nextApp.close();
