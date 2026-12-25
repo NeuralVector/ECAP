@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 
-import { requireUserId } from '../auth.ts';
+import { requireUserId, resolveDisplayName } from '../auth.ts';
 import { DomainError } from '../services/errors.ts';
 import type { ParticipantSessionService } from '../services/participant-session.ts';
 
@@ -29,49 +29,53 @@ function handleRouteError(error: unknown, reply: FastifyReply) {
 	throw error;
 }
 
-async function handleJoin(request: FastifyRequest, reply: FastifyReply, participantSessions: ParticipantSessionService) {
+async function runAuthed<T>(request: FastifyRequest, reply: FastifyReply, fn: (userId: string, displayName: string) => Promise<T>, statusCode = 200) {
 	const userId = await requireUserId(request, reply);
 	if (!userId) return;
 
 	try {
-		const { code } = joinBodySchema.parse(request.body);
-		const joined = await participantSessions.joinByCode(userId, code);
-		return reply.send(joined);
-	} catch (error) {
-		return handleRouteError(error, reply);
-	}
-}
-
-async function handleGetSession(request: FastifyRequest, reply: FastifyReply, participantSessions: ParticipantSessionService) {
-	const userId = await requireUserId(request, reply);
-	if (!userId) return;
-
-	try {
-		const { id } = sessionIdParamSchema.parse(request.params);
-		const view = await participantSessions.getSessionView(userId, id);
-		return reply.send(view);
-	} catch (error) {
-		return handleRouteError(error, reply);
-	}
-}
-
-async function handleSubmit(request: FastifyRequest, reply: FastifyReply, participantSessions: ParticipantSessionService) {
-	const userId = await requireUserId(request, reply);
-	if (!userId) return;
-
-	try {
-		const { id } = sessionIdParamSchema.parse(request.params);
-		const result = await participantSessions.submitAnswers(userId, id, request.body);
-		return reply.code(201).send(result);
+		const displayName = await resolveDisplayName(userId);
+		const result = await fn(userId, displayName);
+		return reply.code(statusCode).send(result);
 	} catch (error) {
 		return handleRouteError(error, reply);
 	}
 }
 
 export function registerParticipantRoutes(server: FastifyInstance, participantSessions: ParticipantSessionService) {
-	server.post('/api/v1/participant/join', (req, reply) => handleJoin(req, reply, participantSessions));
-	server.get('/api/v1/participant/sessions/:id', (req, reply) => handleGetSession(req, reply, participantSessions));
-	server.post('/api/v1/participant/sessions/:id/submit', (req, reply) => handleSubmit(req, reply, participantSessions));
+	server.post('/api/v1/participant/join', (req, reply) =>
+		runAuthed(req, reply, (uid, name) => {
+			const { code } = joinBodySchema.parse(req.body);
+			return participantSessions.joinByCode(uid, name, code);
+		})
+	);
+
+	server.get('/api/v1/participant/sessions/:id', (req, reply) =>
+		runAuthed(req, reply, (uid, name) => {
+			const { id } = sessionIdParamSchema.parse(req.params);
+			return participantSessions.getSessionView(uid, name, id);
+		})
+	);
+
+	server.post('/api/v1/participant/sessions/:id/answer', (req, reply) =>
+		runAuthed(req, reply, (uid, name) => {
+			const { id } = sessionIdParamSchema.parse(req.params);
+			return participantSessions.submitLiveAnswer(uid, name, id, req.body);
+		})
+	);
+
+	server.post('/api/v1/participant/sessions/:id/submit', (req, reply) =>
+		runAuthed(
+			req,
+			reply,
+			(uid, name) => {
+				const { id } = sessionIdParamSchema.parse(req.params);
+				return participantSessions.submitAnswers(uid, name, id, req.body);
+			},
+			201
+		)
+	);
+
 	server.get('/api/v1/participant/sessions', async (req, reply) => {
 		const userId = await requireUserId(req, reply);
 		if (!userId) return;

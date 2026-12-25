@@ -1,51 +1,47 @@
+import { z } from 'zod';
+
 import {
-	gradeClassicSubmission,
+	computeLiveBonus,
+	gradeQuestion,
+	gradeSubmission,
 	submitAnswersSchema,
+	toParticipantQuestion,
 	toParticipantQuestions,
+	type AnswerValue,
+	type Assessment,
 	type GradedQuestionResult,
-	type ParticipantQuestion,
-	type ParticipantSessionSummary,
+	type LeaderboardEntry,
 	type Session,
+	type SessionParticipant,
 	type Submission
 } from '../domain/assessment.ts';
-import type { AssessmentRepository, SessionRepository, SubmissionRepository } from '../ports/repositories.ts';
+import { answerValueSchema } from '../domain/grading.ts';
+import type { SessionEventBus } from '../ports/realtime.ts';
+import type { AssessmentRepository, ParticipantRepository, SessionRepository, SubmissionRepository } from '../ports/repositories.ts';
 import { DomainError } from './errors.ts';
+import { toLeaderboard } from './host-session.ts';
+import type {
+	JoinedSessionInfo,
+	LiveAnswerResult,
+	ParticipantSessionService,
+	ParticipantSessionView,
+	SubmittedSessionView
+} from './participant-types.ts';
 
-export interface JoinedSessionInfo {
-	sessionId: string;
-	joinCode: string;
-	title: string;
-	alreadySubmitted: boolean;
-}
+export type { ParticipantSessionService } from './participant-types.ts';
 
-export interface ActiveParticipantSessionView {
-	state: 'taking';
-	session: Pick<Session, 'id' | 'joinCode' | 'mode' | 'status' | 'startedAt'>;
-	assessment: { title: string; description: string | null; timeLimitMinutes: number | null };
-	questions: ParticipantQuestion[];
-}
-
-export interface SubmittedParticipantSessionView {
-	state: 'submitted';
-	session: Pick<Session, 'id' | 'joinCode' | 'mode' | 'status' | 'startedAt'>;
-	assessment: { title: string; description: string | null; timeLimitMinutes: number | null };
-	submission: Submission;
-	results: GradedQuestionResult[];
-}
-
-export type ParticipantSessionView = ActiveParticipantSessionView | SubmittedParticipantSessionView;
-
-export interface ParticipantSessionService {
-	joinByCode(participantUserId: string, rawCode: string): Promise<JoinedSessionInfo>;
-	getSessionView(participantUserId: string, sessionId: string): Promise<ParticipantSessionView>;
-	submitAnswers(participantUserId: string, sessionId: string, rawBody: unknown): Promise<SubmittedParticipantSessionView>;
-	listParticipantSessions(participantUserId: string): Promise<ParticipantSessionSummary[]>;
-}
+const liveAnswerBodySchema = z.object({
+	questionId: z.string().min(1).max(64),
+	answer: answerValueSchema,
+	tabSwitchCount: z.number().int().nonnegative().max(1000).default(0)
+});
 
 interface ParticipantDeps {
 	assessments: AssessmentRepository;
 	sessions: SessionRepository;
+	participants: ParticipantRepository;
 	submissions: SubmissionRepository;
+	eventBus: SessionEventBus;
 }
 
 function normalizeCode(rawCode: string): string {
@@ -59,115 +55,240 @@ function normalizeCode(rawCode: string): string {
 async function loadSessionAndAssessment(deps: ParticipantDeps, sessionId: string) {
 	const session = await deps.sessions.findById(sessionId);
 	if (!session) throw new DomainError(404, 'Session not found');
-
 	const assessment = await deps.assessments.findById(session.assessmentId);
 	if (!assessment) throw new DomainError(404, 'Assessment not found');
-
 	return { session, assessment };
-}
-
-function pickSessionMeta(session: Session) {
-	return {
-		id: session.id,
-		joinCode: session.joinCode,
-		mode: session.mode,
-		status: session.status,
-		startedAt: session.startedAt
-	};
 }
 
 function buildSubmittedView(
 	session: Session,
-	assessment: { title: string; description: string | null; timeLimitMinutes: number | null },
+	assessment: Assessment,
 	submission: Submission,
-	results: GradedQuestionResult[]
-): SubmittedParticipantSessionView {
+	results: GradedQuestionResult[],
+	leaderboard: LeaderboardEntry[]
+): SubmittedSessionView {
 	return {
 		state: 'submitted',
-		session: pickSessionMeta(session),
-		assessment: {
-			title: assessment.title,
-			description: assessment.description,
-			timeLimitMinutes: assessment.timeLimitMinutes
-		},
+		session: { id: session.id, joinCode: session.joinCode, mode: session.mode, status: session.status, startedAt: session.startedAt },
+		assessment: { title: assessment.title, description: assessment.description, timeLimitMinutes: assessment.timeLimitMinutes },
 		submission,
-		results
+		results,
+		leaderboard
 	};
 }
 
-async function joinByCode(deps: ParticipantDeps, participantUserId: string, rawCode: string): Promise<JoinedSessionInfo> {
-	const code = normalizeCode(rawCode);
-	const session = await deps.sessions.findActiveByCode(code);
+function buildActiveView(
+	session: Session,
+	assessment: Assessment,
+	participant: SessionParticipant,
+	leaderboard: LeaderboardEntry[]
+): ParticipantSessionView {
+	if (session.mode === 'competitive') {
+		const current = assessment.questions[session.currentQuestionIndex] ?? assessment.questions[0];
+		if (!current) throw new DomainError(404, 'Question not found');
+		return {
+			state: 'live_question',
+			session: {
+				id: session.id,
+				joinCode: session.joinCode,
+				mode: session.mode,
+				status: session.status,
+				currentQuestionIndex: session.currentQuestionIndex,
+				questionStartedAt: session.questionStartedAt
+			},
+			assessment: { title: assessment.title, description: assessment.description, questionCount: assessment.questions.length },
+			question: toParticipantQuestion(current),
+			alreadyAnswered: Object.hasOwn(participant.answers, current.id),
+			myScore: participant.score,
+			myStreak: participant.streak,
+			leaderboard
+		};
+	}
+
+	return {
+		state: 'taking',
+		session: { id: session.id, joinCode: session.joinCode, mode: session.mode, status: session.status, startedAt: session.startedAt },
+		assessment: { title: assessment.title, description: assessment.description, timeLimitMinutes: assessment.timeLimitMinutes },
+		questions: toParticipantQuestions(assessment.questions),
+		leaderboard,
+		myScore: participant.score,
+		myAnswers: participant.answers
+	};
+}
+
+async function joinByCodeImpl(deps: ParticipantDeps, userId: string, displayName: string, rawCode: string): Promise<JoinedSessionInfo> {
+	const session = await deps.sessions.findJoinableByCode(normalizeCode(rawCode));
 	if (!session) throw new DomainError(404, 'No active session found with that code');
 
 	const assessment = await deps.assessments.findById(session.assessmentId);
 	if (!assessment) throw new DomainError(404, 'Assessment not found');
 
-	const existing = await deps.submissions.findBySessionAndParticipant(session.id, participantUserId);
+	await deps.participants.upsert({ sessionId: session.id, userId, displayName });
+	const participants = await deps.participants.listBySession(session.id);
+	deps.eventBus.publish(session.id, {
+		type: 'participant_joined',
+		participantCount: participants.length,
+		leaderboard: toLeaderboard(participants)
+	});
+
+	const existing = await deps.submissions.findBySessionAndParticipant(session.id, userId);
 	return {
 		sessionId: session.id,
 		joinCode: session.joinCode,
+		mode: session.mode,
+		status: session.status,
 		title: assessment.title,
 		alreadySubmitted: existing !== null
 	};
 }
 
-async function getSessionView(deps: ParticipantDeps, participantUserId: string, sessionId: string): Promise<ParticipantSessionView> {
+async function getSessionViewImpl(deps: ParticipantDeps, userId: string, displayName: string, sessionId: string): Promise<ParticipantSessionView> {
 	const { session, assessment } = await loadSessionAndAssessment(deps, sessionId);
-	const existing = await deps.submissions.findBySessionAndParticipant(session.id, participantUserId);
-	if (existing) {
-		const graded = gradeClassicSubmission(assessment.questions, existing.answers);
-		return buildSubmittedView(session, assessment, existing, graded.results);
-	}
-	if (session.status !== 'active') {
-		throw new DomainError(410, 'This session has already ended');
-	}
+	const leaderboard = toLeaderboard(await deps.participants.listBySession(session.id));
 
-	return {
-		state: 'taking',
-		session: pickSessionMeta(session),
-		assessment: {
-			title: assessment.title,
-			description: assessment.description,
-			timeLimitMinutes: assessment.timeLimitMinutes
-		},
-		questions: toParticipantQuestions(assessment.questions)
-	};
+	const existingSub = await deps.submissions.findBySessionAndParticipant(session.id, userId);
+	if (existingSub) {
+		const graded = gradeSubmission(assessment.questions, existingSub.answers);
+		return buildSubmittedView(session, assessment, existingSub, graded.results, leaderboard);
+	}
+	if (session.status === 'ended') throw new DomainError(410, 'This session has already ended');
+
+	const participant = await deps.participants.upsert({ sessionId: session.id, userId, displayName });
+	if (session.status === 'lobby') {
+		const refreshed = toLeaderboard(await deps.participants.listBySession(session.id));
+		return {
+			state: 'lobby',
+			session: {
+				id: session.id,
+				joinCode: session.joinCode,
+				mode: session.mode,
+				status: session.status,
+				startedAt: session.startedAt
+			},
+			assessment: { title: assessment.title, description: assessment.description, questionCount: assessment.questions.length },
+			leaderboard: refreshed
+		};
+	}
+	return buildActiveView(session, assessment, participant, leaderboard);
 }
 
-async function submitAnswers(
+async function persistLiveProgress(
 	deps: ParticipantDeps,
-	participantUserId: string,
+	args: {
+		session: Session;
+		assessment: Assessment;
+		userId: string;
+		displayName: string;
+		answers: Record<string, AnswerValue>;
+		totalScore: number;
+		streak: number;
+		tabs: number;
+		finished: boolean;
+	}
+) {
+	await deps.participants.updateProgress(args.session.id, args.userId, {
+		score: args.totalScore,
+		streak: args.streak,
+		answeredCount: Object.keys(args.answers).length,
+		answers: args.answers,
+		tabSwitchCount: args.tabs,
+		finishedAt: args.finished ? new Date() : null
+	});
+	if (args.finished) {
+		const maxScore = args.assessment.questions.reduce((acc, q) => acc + q.points, 0);
+		await deps.submissions.create({
+			sessionId: args.session.id,
+			participantUserId: args.userId,
+			participantName: args.displayName,
+			answers: args.answers,
+			score: args.totalScore,
+			maxScore,
+			tabSwitchCount: args.tabs
+		});
+	}
+}
+
+async function submitLiveAnswerImpl(
+	deps: ParticipantDeps,
+	userId: string,
+	displayName: string,
 	sessionId: string,
 	rawBody: unknown
-): Promise<SubmittedParticipantSessionView> {
-	const { answers } = submitAnswersSchema.parse(rawBody);
+): Promise<LiveAnswerResult> {
+	const { questionId, answer, tabSwitchCount } = liveAnswerBodySchema.parse(rawBody);
 	const { session, assessment } = await loadSessionAndAssessment(deps, sessionId);
-	if (session.status !== 'active') {
-		throw new DomainError(410, 'This session has ended and is no longer accepting submissions');
-	}
+	if (session.status !== 'active') throw new DomainError(410, 'Session is not active');
 
-	const existing = await deps.submissions.findBySessionAndParticipant(session.id, participantUserId);
-	if (existing) {
-		throw new DomainError(409, 'You have already submitted this assessment');
-	}
+	const question = assessment.questions.find((q) => q.id === questionId);
+	if (!question) throw new DomainError(404, 'Question not found');
 
-	const graded = gradeClassicSubmission(assessment.questions, answers);
+	const participant = await deps.participants.upsert({ sessionId: session.id, userId, displayName });
+	if (Object.hasOwn(participant.answers, questionId)) throw new DomainError(409, 'You already answered this question');
+
+	const graded = gradeQuestion(question, answer);
+	const streak = graded.isCorrect ? participant.streak + 1 : 0;
+	const elapsedMs = session.questionStartedAt ? Date.now() - session.questionStartedAt.getTime() : 0;
+	const pointsAwarded =
+		session.mode === 'classic'
+			? graded.earnedPoints
+			: computeLiveBonus(graded.earnedPoints, graded.isCorrect, elapsedMs, question.timeLimitSeconds ?? 30, streak);
+
+	const answers = { ...participant.answers, [questionId]: answer };
+	const totalScore = participant.score + pointsAwarded;
+	const tabs = Math.max(participant.tabSwitchCount, tabSwitchCount);
+	const finished = session.mode === 'race' && Object.keys(answers).length >= assessment.questions.length;
+
+	await persistLiveProgress(deps, { session, assessment, userId, displayName, answers, totalScore, streak, tabs, finished });
+	const leaderboard = toLeaderboard(await deps.participants.listBySession(session.id));
+	deps.eventBus.publish(session.id, { type: 'leaderboard_updated', leaderboard });
+	return { graded, pointsAwarded, totalScore, streak, leaderboard, finished };
+}
+
+async function submitAnswersImpl(
+	deps: ParticipantDeps,
+	userId: string,
+	displayName: string,
+	sessionId: string,
+	rawBody: unknown
+): Promise<SubmittedSessionView> {
+	const { answers, tabSwitchCount } = submitAnswersSchema.parse(rawBody);
+	const { session, assessment } = await loadSessionAndAssessment(deps, sessionId);
+	if (session.status !== 'active') throw new DomainError(410, 'This session has ended and is no longer accepting submissions');
+
+	const existing = await deps.submissions.findBySessionAndParticipant(session.id, userId);
+	if (existing) throw new DomainError(409, 'You have already submitted this assessment');
+
+	const graded = gradeSubmission(assessment.questions, answers);
 	const submission = await deps.submissions.create({
 		sessionId: session.id,
-		participantUserId,
+		participantUserId: userId,
+		participantName: displayName,
 		answers,
 		score: graded.score,
-		maxScore: graded.maxScore
+		maxScore: graded.maxScore,
+		tabSwitchCount
 	});
-	return buildSubmittedView(session, assessment, submission, graded.results);
+	await deps.participants.upsert({ sessionId: session.id, userId, displayName });
+	await deps.participants.updateProgress(session.id, userId, {
+		score: graded.score,
+		streak: 0,
+		answeredCount: Object.keys(answers).length,
+		answers,
+		tabSwitchCount,
+		finishedAt: new Date()
+	});
+
+	const leaderboard = toLeaderboard(await deps.participants.listBySession(session.id));
+	deps.eventBus.publish(session.id, { type: 'leaderboard_updated', leaderboard });
+	return buildSubmittedView(session, assessment, submission, graded.results, leaderboard);
 }
 
 export function createParticipantSessionService(deps: ParticipantDeps): ParticipantSessionService {
 	return {
-		joinByCode: (userId, rawCode) => joinByCode(deps, userId, rawCode),
-		getSessionView: (userId, sessionId) => getSessionView(deps, userId, sessionId),
-		submitAnswers: (userId, sessionId, rawBody) => submitAnswers(deps, userId, sessionId, rawBody),
+		joinByCode: (userId, name, code) => joinByCodeImpl(deps, userId, name, code),
+		getSessionView: (userId, name, id) => getSessionViewImpl(deps, userId, name, id),
+		submitLiveAnswer: (userId, name, id, body) => submitLiveAnswerImpl(deps, userId, name, id, body),
+		submitAnswers: (userId, name, id, body) => submitAnswersImpl(deps, userId, name, id, body),
 		listParticipantSessions: (userId) => deps.submissions.listByParticipant(userId)
 	};
 }

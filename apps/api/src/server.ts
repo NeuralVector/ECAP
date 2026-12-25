@@ -7,6 +7,7 @@ import { config } from './config.ts';
 import { createContainer } from './container.ts';
 import { registerHostRoutes } from './routes/host.ts';
 import { registerParticipantRoutes } from './routes/participant.ts';
+import { registerRealtimeRoutes } from './routes/realtime.ts';
 
 const dev = config.get('env') !== 'production';
 const webDir = path.resolve(import.meta.dirname, '../../web');
@@ -31,6 +32,7 @@ const server = Fastify({
 const container = createContainer();
 registerHostRoutes(server, container.hostSessions);
 registerParticipantRoutes(server, container.participantSessions);
+registerRealtimeRoutes(server, container.eventBus);
 
 const forwardToNext = async (request: FastifyRequest, reply: FastifyReply) => {
 	reply.hijack();
@@ -48,6 +50,8 @@ server.register((instance, _opts, done) => {
 	instance.all('/__clerk/*', forwardToNext);
 	instance.all('/dashboard', forwardToNext);
 	instance.all('/dashboard/*', forwardToNext);
+	instance.all('/host', forwardToNext);
+	instance.all('/host/*', forwardToNext);
 	instance.all('/session', forwardToNext);
 	instance.all('/session/*', forwardToNext);
 	instance.all('/sign-in', forwardToNext);

@@ -8,6 +8,8 @@ const clerk = createClerkClient({
 	publishableKey: config.get('clerkPublishableKey')
 });
 
+const nameCache = new Map<string, string>();
+
 function toWebRequest(request: FastifyRequest): Request {
 	const proto = request.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
 	const host = request.headers.host ?? `${config.get('url')}:${config.get('port')}`;
@@ -37,4 +39,19 @@ export async function requireUserId(request: FastifyRequest, reply: FastifyReply
 	}
 
 	return userId;
+}
+
+export async function resolveDisplayName(userId: string): Promise<string> {
+	const cached = nameCache.get(userId);
+	if (cached) return cached;
+
+	try {
+		const user = await clerk.users.getUser(userId);
+		const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+		const display = fullName || user.username || user.primaryEmailAddress?.emailAddress || 'Participant';
+		nameCache.set(userId, display);
+		return display;
+	} catch {
+		return 'Participant';
+	}
 }
