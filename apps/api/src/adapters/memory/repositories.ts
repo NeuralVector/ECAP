@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Assessment, HostSessionSummary, Session } from '../../domain/assessment.ts';
-import type { AssessmentRepository, CreateAssessmentInput, CreateSessionInput, DataStore, SessionRepository } from '../../ports/repositories.ts';
+import type { Assessment, HostSessionSummary, ParticipantSessionSummary, Session, Submission } from '../../domain/assessment.ts';
+import type {
+	AssessmentRepository,
+	CreateAssessmentInput,
+	CreateSessionInput,
+	CreateSubmissionInput,
+	DataStore,
+	SessionRepository,
+	SubmissionRepository
+} from '../../ports/repositories.ts';
 
 function toSummary(session: Session, assessment: Assessment | undefined): HostSessionSummary {
 	return {
@@ -48,6 +56,10 @@ function createMemorySessionRepository(assessmentStore: Map<string, Assessment>,
 			return Promise.resolve(session);
 		},
 
+		findById(id: string): Promise<Session | null> {
+			return Promise.resolve(sessionStore.get(id) ?? null);
+		},
+
 		findActiveByCode(code: string): Promise<Session | null> {
 			for (const session of sessionStore.values()) {
 				if (session.joinCode === code && session.status === 'active') {
@@ -77,16 +89,64 @@ function createMemorySessionRepository(assessmentStore: Map<string, Assessment>,
 	};
 }
 
+function createMemorySubmissionRepository(
+	assessmentStore: Map<string, Assessment>,
+	sessionStore: Map<string, Session>,
+	submissionStore: Map<string, Submission>
+): SubmissionRepository {
+	return {
+		create(input: CreateSubmissionInput): Promise<Submission> {
+			const submission: Submission = { id: randomUUID(), ...input, submittedAt: new Date() };
+			submissionStore.set(submission.id, submission);
+			return Promise.resolve(submission);
+		},
+
+		findBySessionAndParticipant(sessionId: string, participantUserId: string): Promise<Submission | null> {
+			for (const item of submissionStore.values()) {
+				if (item.sessionId === sessionId && item.participantUserId === participantUserId) {
+					return Promise.resolve(item);
+				}
+			}
+			return Promise.resolve(null);
+		},
+
+		listByParticipant(participantUserId: string): Promise<ParticipantSessionSummary[]> {
+			const list = [...submissionStore.values()]
+				.filter((item) => item.participantUserId === participantUserId)
+				.toSorted((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime())
+				.map((submission) => {
+					const session = sessionStore.get(submission.sessionId);
+					const assessment = session ? assessmentStore.get(session.assessmentId) : undefined;
+					return {
+						submissionId: submission.id,
+						sessionId: submission.sessionId,
+						joinCode: session?.joinCode ?? '',
+						title: assessment?.title ?? 'Untitled assessment',
+						mode: session?.mode ?? 'classic',
+						score: submission.score,
+						maxScore: submission.maxScore,
+						questionCount: assessment?.questions.length ?? 0,
+						submittedAt: submission.submittedAt
+					};
+				});
+			return Promise.resolve(list);
+		}
+	};
+}
+
 export function createMemoryDataStore(): DataStore {
 	const assessmentStore = new Map<string, Assessment>();
 	const sessionStore = new Map<string, Session>();
+	const submissionStore = new Map<string, Submission>();
 
 	return {
 		assessments: createMemoryAssessmentRepository(assessmentStore),
 		sessions: createMemorySessionRepository(assessmentStore, sessionStore),
+		submissions: createMemorySubmissionRepository(assessmentStore, sessionStore, submissionStore),
 		close() {
 			assessmentStore.clear();
 			sessionStore.clear();
+			submissionStore.clear();
 			return Promise.resolve();
 		}
 	};

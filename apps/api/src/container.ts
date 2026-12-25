@@ -4,10 +4,12 @@ import { createPostgresDataStore } from './adapters/postgres/repositories.ts';
 import { config } from './config.ts';
 import type { DataStore } from './ports/repositories.ts';
 import { createHostSessionService, type HostSessionService } from './services/host-session.ts';
+import { createParticipantSessionService, type ParticipantSessionService } from './services/participant-session.ts';
 
 export interface AppContainer {
 	dataStore: DataStore;
 	hostSessions: HostSessionService;
+	participantSessions: ParticipantSessionService;
 }
 
 function buildDataStore(): DataStore {
@@ -31,9 +33,15 @@ export function createContainer(): AppContainer {
 		sessions: dataStore.sessions,
 		codeGenerator
 	});
+	const participantSessions = createParticipantSessionService({
+		assessments: dataStore.assessments,
+		sessions: dataStore.sessions,
+		submissions: dataStore.submissions
+	});
 
 	return {
 		dataStore,
-		hostSessions
+		hostSessions,
+		participantSessions
 	};
 }

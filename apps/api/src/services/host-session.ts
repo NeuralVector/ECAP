@@ -1,17 +1,10 @@
 import { normalizeClassicUpload, type Assessment, type HostSessionSummary, type Session } from '../domain/assessment.ts';
 import type { AssessmentRepository, CodeGenerator, SessionRepository } from '../ports/repositories.ts';
+import { DomainError } from './errors.ts';
+
+export { DomainError } from './errors.ts';
 
 const MAX_CODE_ATTEMPTS = 8;
-
-export class DomainError extends Error {
-	readonly statusCode: 403 | 404;
-
-	constructor(statusCode: 403 | 404, message: string) {
-		super(message);
-		this.name = 'DomainError';
-		this.statusCode = statusCode;
-	}
-}
 
 export interface HostSessionService {
 	createClassicAssessment(hostUserId: string, rawUpload: unknown): Promise<Assessment>;

@@ -34,3 +34,19 @@ export const sessions = pgTable(
 			.where(sql`${table.status} = 'active'`)
 	]
 );
+
+export const submissions = pgTable(
+	'submissions',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		sessionId: uuid('session_id')
+			.notNull()
+			.references(() => sessions.id, { onDelete: 'cascade' }),
+		participantUserId: text('participant_user_id').notNull(),
+		answers: jsonb('answers').$type<Record<string, number>>().notNull(),
+		score: integer('score').notNull(),
+		maxScore: integer('max_score').notNull(),
+		submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow().notNull()
+	},
+	(table) => [uniqueIndex('submissions_session_participant_idx').on(table.sessionId, table.participantUserId)]
+);
