@@ -18,7 +18,11 @@ const nextApp = createNextServer({
 
 const handleNextRequest = nextApp.getRequestHandler();
 
-const server = Fastify({ logger: true });
+const server = Fastify({
+	logger: {
+		level: config.get('logLevel')
+	}
+});
 
 server.get('/', async (request, reply) => {
 	reply.hijack();

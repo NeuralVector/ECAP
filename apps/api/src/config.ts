@@ -20,6 +20,12 @@ export const config = convict({
 		default: 3000,
 		env: 'PORT',
 		arg: 'port'
+	},
+	logLevel: {
+		doc: 'The Pino log level.',
+		format: ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'],
+		default: process.env['NODE_ENV'] === 'production' ? 'warn' : 'info',
+		env: 'LOG_LEVEL'
 	}
 });
 
