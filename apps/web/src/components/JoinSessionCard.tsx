@@ -1,12 +1,13 @@
 'use client';
 
 import { ArrowRight } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 function useJoinByCode() {
 	const router = useRouter();
-	const [code, setCode] = useState('');
+	const params = useSearchParams();
+	const [code, setCode] = useState(() => (params.get('join') ?? '').toUpperCase());
 	const [joining, setJoining] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 

@@ -1,18 +1,19 @@
 'use client';
 
-import { Check, ClipboardCheck, Copy, Plus, Square, Trophy, Zap } from 'lucide-react';
+import { Check, ClipboardCheck, Copy, ExternalLink, Plus, Square, Trophy, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import type { AssessmentMode } from '../lib/sample-classic';
 import { HostClassicModal } from './HostClassicModal';
 import { JoinSessionCard } from './JoinSessionCard';
 
 interface HostedSession {
 	id: string;
 	title: string;
-	mode: 'classic';
+	mode: AssessmentMode;
 	joinCode: string;
-	status: 'active' | 'ended';
+	status: 'lobby' | 'active' | 'ended';
 	questionCount: number;
 	startedAt: string;
 }
@@ -29,81 +30,65 @@ interface JoinedSession {
 
 const HOST_MODES = [
 	{
-		id: 'classic',
+		id: 'classic' as const,
 		icon: ClipboardCheck,
 		color: 'bg-blue-50 text-blue-600',
 		title: 'Classic Test',
-		description: 'Upload a JSON question file and start an immediately active session.',
-		available: true
+		description: 'Self-paced timed exam or quiz, active immediately on start.'
 	},
 	{
-		id: 'competitive',
+		id: 'competitive' as const,
 		icon: Trophy,
 		color: 'bg-indigo-50 text-indigo-600',
 		title: 'Live Competition',
-		description: 'Host a synchronized session with streaks and a live leaderboard.',
-		available: false
+		description: 'Synchronized lobby, live questions, streaks, and real-time leaderboard.'
 	},
 	{
-		id: 'race',
+		id: 'race' as const,
 		icon: Zap,
 		color: 'bg-amber-50 text-amber-600',
 		title: 'Speed Race',
-		description: 'Run fast rounds where the first correct answer wins.',
-		available: false
+		description: 'Fast-paced sprint where speed bonuses reward the quickest answers.'
 	}
-] as const;
+];
 
-type HostModeItem = (typeof HOST_MODES)[number];
-
-function ModeCard({ item, onSelect }: Readonly<{ item: HostModeItem; onSelect: () => void }>) {
-	const Icon = item.icon;
-	return (
-		<button
-			type='button'
-			disabled={!item.available}
-			onClick={item.available ? onSelect : undefined}
-			className={`rounded-3xl border border-slate-200 bg-white p-6 text-left shadow-sm transition ${
-				item.available ? 'cursor-pointer hover:border-indigo-400 hover:shadow-md' : 'cursor-not-allowed opacity-65'
-			}`}
-		>
-			<div className='mb-4 flex items-center justify-between'>
-				<span className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl ${item.color}`}>
-					<Icon className='h-5 w-5' />
-				</span>
-				{item.available ? null : (
-					<span className='rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500'>
-						Coming soon
-					</span>
-				)}
-			</div>
-			<h3 className='text-base font-bold text-slate-900'>{item.title}</h3>
-			<p className='mt-1.5 text-sm text-slate-600'>{item.description}</p>
-		</button>
-	);
-}
-
-function HostModesSection({ onOpenClassic }: Readonly<{ onOpenClassic: () => void }>) {
+function HostModesSection({ onOpenMode }: Readonly<{ onOpenMode: (mode: AssessmentMode) => void }>) {
 	return (
 		<section className='mt-8'>
 			<div className='flex flex-wrap items-center justify-between gap-3'>
 				<div>
 					<h2 className='text-lg font-bold text-slate-900'>Host a session</h2>
-					<p className='text-sm text-slate-600'>Pick a format to create your own quiz, exam, or live competition.</p>
+					<p className='text-sm text-slate-600'>Pick a mode to build in-app or upload a JSON question file.</p>
 				</div>
 				<button
 					type='button'
-					onClick={onOpenClassic}
+					onClick={() => onOpenMode('classic')}
 					className='inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-indigo-700'
 				>
 					<Plus className='h-4 w-4' />
-					<span>New Classic session</span>
+					<span>New session</span>
 				</button>
 			</div>
 			<div className='mt-4 grid grid-cols-1 gap-5 md:grid-cols-3'>
-				{HOST_MODES.map((item) => (
-					<ModeCard key={item.id} item={item} onSelect={onOpenClassic} />
-				))}
+				{HOST_MODES.map((item) => {
+					const Icon = item.icon;
+					return (
+						<button
+							key={item.id}
+							type='button'
+							onClick={() => onOpenMode(item.id)}
+							className='cursor-pointer rounded-3xl border border-slate-200 bg-white p-6 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md'
+						>
+							<span
+								className={`mb-4 inline-flex h-10 w-10 items-center justify-center rounded-2xl ${item.color}`}
+							>
+								<Icon className='h-5 w-5' />
+							</span>
+							<h3 className='text-base font-bold text-slate-900'>{item.title}</h3>
+							<p className='mt-1.5 text-sm text-slate-600'>{item.description}</p>
+						</button>
+					);
+				})}
 			</div>
 		</section>
 	);
@@ -111,7 +96,6 @@ function HostModesSection({ onOpenClassic }: Readonly<{ onOpenClassic: () => voi
 
 function CopyCodeButton({ code }: Readonly<{ code: string }>) {
 	const [copied, setCopied] = useState(false);
-
 	const copyCode = async () => {
 		await navigator.clipboard.writeText(code);
 		setCopied(true);
@@ -134,30 +118,41 @@ function HostedSessionRow({ session, onEnd }: Readonly<{ session: HostedSession;
 	return (
 		<li className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3'>
 			<div className='min-w-0 flex-1'>
-				<p className='truncate text-sm font-bold text-slate-900'>{session.title}</p>
-				<p className='text-xs text-slate-500'>
-					Classic · {session.questionCount} {session.questionCount === 1 ? 'question' : 'questions'}
+				<Link
+					href={`/host/session/${session.id}`}
+					className='block truncate text-sm font-bold text-slate-900 hover:text-indigo-600'
+				>
+					{session.title}
+				</Link>
+				<p className='text-xs capitalize text-slate-500'>
+					{session.mode} · {session.questionCount} questions
 				</p>
 			</div>
 			<div className='flex items-center gap-2'>
 				<CopyCodeButton code={session.joinCode} />
 				<span
 					className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
-						session.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200/70 text-slate-600'
+						session.status === 'ended' ? 'bg-slate-200/70 text-slate-600' : 'bg-emerald-50 text-emerald-700'
 					}`}
 				>
 					{session.status}
 				</span>
-				{session.status === 'active' ? (
+				<Link
+					href={`/host/session/${session.id}`}
+					className='inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100'
+				>
+					<span>Open</span>
+					<ExternalLink className='h-3 w-3' />
+				</Link>
+				{session.status === 'ended' ? null : (
 					<button
 						type='button'
 						onClick={() => onEnd(session.id)}
 						className='inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700'
 					>
 						<Square className='h-3 w-3' />
-						<span>End</span>
 					</button>
-				) : null}
+				)}
 			</div>
 		</li>
 	);
@@ -230,14 +225,8 @@ function useDashboardSessions() {
 	const reload = useCallback(async () => {
 		try {
 			const [hostRes, partRes] = await Promise.all([fetch('/api/v1/sessions'), fetch('/api/v1/participant/sessions')]);
-			if (hostRes.ok) {
-				const hostData = (await hostRes.json()) as { sessions?: HostedSession[] };
-				setHosted(hostData.sessions ?? []);
-			}
-			if (partRes.ok) {
-				const partData = (await partRes.json()) as { sessions?: JoinedSession[] };
-				setJoined(partData.sessions ?? []);
-			}
+			if (hostRes.ok) setHosted(((await hostRes.json()) as { sessions?: HostedSession[] }).sessions ?? []);
+			if (partRes.ok) setJoined(((await partRes.json()) as { sessions?: JoinedSession[] }).sessions ?? []);
 		} finally {
 			setLoading(false);
 		}
@@ -256,7 +245,7 @@ function useDashboardSessions() {
 }
 
 export function DashboardContent({ name }: Readonly<{ name: string }>) {
-	const [showClassicModal, setShowClassicModal] = useState(false);
+	const [modalMode, setModalMode] = useState<AssessmentMode | null>(null);
 	const { hosted, joined, loading, reload, endSession } = useDashboardSessions();
 
 	return (
@@ -265,14 +254,16 @@ export function DashboardContent({ name }: Readonly<{ name: string }>) {
 			<p className='mt-1 text-sm text-slate-600'>Join a live session with a code or host one of your own.</p>
 
 			<JoinSessionCard />
-			<HostModesSection onOpenClassic={() => setShowClassicModal(true)} />
+			<HostModesSection onOpenMode={(mode) => setModalMode(mode)} />
 
 			<section className='mt-8 grid grid-cols-1 gap-5 md:grid-cols-2'>
 				<JoinedSessionsCard sessions={joined} loading={loading} />
 				<HostedSessionsCard sessions={hosted} loading={loading} onEnd={(id) => void endSession(id)} />
 			</section>
 
-			{showClassicModal ? <HostClassicModal onClose={() => setShowClassicModal(false)} onCreated={() => void reload()} /> : null}
+			{modalMode ? (
+				<HostClassicModal initialMode={modalMode} onClose={() => setModalMode(null)} onCreated={() => void reload()} />
+			) : null}
 		</main>
 	);
 }
